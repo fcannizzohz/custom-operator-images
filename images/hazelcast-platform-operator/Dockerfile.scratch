@@ -1,0 +1,36 @@
+# syntax=docker/dockerfile:1
+ARG VERSION=5.20.0
+ARG SOURCE_IMAGE=docker.io/hazelcast/hazelcast-platform-operator:${VERSION}
+ARG BASE_IMAGE=scratch
+FROM ${SOURCE_IMAGE} AS upstream
+
+FROM --platform=$BUILDPLATFORM docker.io/library/alpine:3.24.4 AS verify
+RUN apk add --no-cache binutils
+COPY --from=upstream /manager /payload
+RUN readelf -h /payload >/dev/null \
+    && readelf -l /payload >/headers \
+    && readelf -d /payload >/dynamic \
+    && if grep -q INTERP /headers || grep -q '(NEEDED)' /dynamic; then \
+         echo 'Binary requires a dynamic runtime; review dependencies before changing the base.' >&2; \
+         exit 1; \
+       fi
+
+RUN mkdir -p /runtime/tmp && chmod 1777 /runtime/tmp
+
+FROM ${BASE_IMAGE}
+ARG VERSION
+ARG PARDOT_ID=docker
+LABEL org.opencontainers.image.title="Hazelcast Platform Operator (scratch prototype)"
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin container=oci OPERATOR_VERSION=${VERSION} PARDOT_ID=${PARDOT_ID}
+WORKDIR /
+COPY --from=verify /runtime/ /
+COPY --from=upstream /etc/passwd /etc/passwd
+COPY --from=upstream /etc/group /etc/group
+COPY --from=upstream /etc/nsswitch.conf /etc/nsswitch.conf
+COPY --from=verify --chmod=0555 /payload /manager
+COPY --from=upstream /licenses /licenses
+# Preserve the original HTTPS trust store for DNS/HTTPS/cloud SDK workflows.
+COPY --from=upstream /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem /etc/pki/tls/certs/ca-bundle.crt
+USER 65532:65532
+ENTRYPOINT ["/manager"]
+CMD []

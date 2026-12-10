@@ -1,0 +1,29 @@
+# syntax=docker/dockerfile:1
+ARG VERSION=5.20.0
+ARG SOURCE_IMAGE=docker.io/hazelcast/platform-operator-agent:${VERSION}
+ARG BASE_IMAGE=docker.io/library/alpine:3.24.4
+FROM ${SOURCE_IMAGE} AS upstream
+
+# Reject binaries requiring glibc instead of silently producing a broken image.
+FROM --platform=$BUILDPLATFORM ${BASE_IMAGE} AS verify
+RUN apk add --no-cache binutils
+COPY --from=upstream /platform-operator-agent /payload
+RUN readelf -h /payload >/dev/null \
+    && readelf -l /payload >/headers \
+    && readelf -d /payload >/dynamic \
+    && if grep -q INTERP /headers || grep -q '(NEEDED)' /dynamic; then \
+         echo 'Binary requires a dynamic runtime; inspect dependencies before rebasing onto Alpine.' >&2; \
+         exit 1; \
+       fi
+
+FROM ${BASE_IMAGE}
+RUN apk add --no-cache ca-certificates
+LABEL org.opencontainers.image.title="Hazelcast Platform Operator Agent (Alpine prototype)"
+ENV LOG_LEVEL=info
+WORKDIR /
+COPY --from=verify --chmod=0555 /payload /platform-operator-agent
+COPY --from=upstream /licenses /licenses
+EXPOSE 8080/tcp
+USER 65532:65532
+ENTRYPOINT ["/platform-operator-agent"]
+CMD []

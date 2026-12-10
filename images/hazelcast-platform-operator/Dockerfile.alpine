@@ -1,0 +1,29 @@
+# syntax=docker/dockerfile:1
+ARG VERSION=5.20.0
+ARG SOURCE_IMAGE=docker.io/hazelcast/hazelcast-platform-operator:${VERSION}
+ARG BASE_IMAGE=docker.io/library/alpine:3.24.4
+FROM ${SOURCE_IMAGE} AS upstream
+
+FROM --platform=$BUILDPLATFORM ${BASE_IMAGE} AS verify
+RUN apk add --no-cache binutils
+COPY --from=upstream /manager /payload
+RUN readelf -h /payload >/dev/null \
+    && readelf -l /payload >/headers \
+    && readelf -d /payload >/dynamic \
+    && if grep -q INTERP /headers || grep -q '(NEEDED)' /dynamic; then \
+         echo 'Binary requires a dynamic runtime; inspect dependencies before rebasing onto Alpine.' >&2; \
+         exit 1; \
+       fi
+
+FROM ${BASE_IMAGE}
+ARG VERSION
+ARG PARDOT_ID=docker
+RUN apk add --no-cache ca-certificates
+LABEL org.opencontainers.image.title="Hazelcast Platform Operator (Alpine prototype)"
+ENV OPERATOR_VERSION=${VERSION} PARDOT_ID=${PARDOT_ID}
+WORKDIR /
+COPY --from=verify --chmod=0555 /payload /manager
+COPY --from=upstream /licenses /licenses
+USER 65532:65532
+ENTRYPOINT ["/manager"]
+CMD []
