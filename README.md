@@ -1,5 +1,8 @@
 # Custom operator images
 
+> **Disclaimer:** This project is a proof of concept (POC) and is not fit for
+> production use. It is provided for experimentation and evaluation only.
+
 Repackage the published Hazelcast Platform Operator and agent binaries without
 access to their private source repositories. The default build produces both
 **UBI 9 Micro** and **scratch** variants of each component.
