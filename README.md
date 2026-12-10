@@ -25,6 +25,29 @@ Each replacement still needs validation against the customer's security policy
 and deployment configuration. This POC does not establish vendor certification
 or support for an arbitrary custom image.
 
+### More frequent OS updates for UBI operator and agent images
+
+For both the Hazelcast Platform Operator and platform-operator-agent, customers
+can maintain derived UBI images to apply available OS package fixes more often
+than the vendor's application release cycle. If the source image includes
+`microdnf`, a derived Dockerfile can switch to root, run
+`microdnf upgrade -y && microdnf clean all`, and restore the original runtime
+user. Regularly rebuilding and redeploying both images applies updates available
+from their configured package repositories without waiting for a new operator
+or agent release.
+
+The **UBI 9 Micro variants in this repository do not include `microdnf`**.
+To refresh their OS packages, update the pinned UBI Micro base digest (or supply
+an updated, company-maintained base through `UBI_BASE_IMAGE`), rebuild both
+images, verify them, and redeploy. Rebuilding with the same pinned base digest
+alone does not fetch newer OS packages.
+
+These updates cover OS packages, not the operator or agent binaries or their
+embedded application dependencies. They also do not refresh the CA bundle copied
+from the upstream application images. Customers own the rebuild, validation,
+and deployment schedule; this approach does not imply a faster vendor update
+cycle or broader support coverage.
+
 ## What this POC demonstrates
 
 For operator and agent version `5.20.0` on `linux/arm64`, the tested application
